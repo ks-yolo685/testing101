@@ -81,6 +81,8 @@
     let lastBeepSec = null;
     let audioCtx = null;
 
+    window.onerror = (msg) => { statusEl.textContent = `JS Error: ${msg}`; };
+
     function setQuickTarget(sec) {
       impactTimeMs = Date.now() + sec * 1000;
       lastBeepSec = null;
@@ -107,4 +109,133 @@
       const totalSec = Math.floor(clamped / 1000);
       const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
       const secs = String(totalSec % 60).padStart(2, '0');
-      const tenths = Math.floor((clamped % 1000
+      const tenths = Math.floor((clamped % 1000) / 100);
+      return `${mins}:${secs}.${tenths}`;
+    }
+
+    function drawFrame() {
+      const now = Date.now();
+      const marchMs = (parseFloat(marchInput.value) || 0) * 1000;
+      const launchTimeMs = impactTimeMs - marchMs;
+      const toLaunch = launchTimeMs - now;
+      const toImpact = impactTimeMs - now;
+
+      let bg = '#020617';
+      let accent = '#38bdf8';
+      let label = 'LAUNCH IN';
+      let mainText = formatTime(toLaunch);
+      let subLabel = 'IMPACT IN';
+      let subValue = formatTime(toImpact);
+
+      if (toLaunch > 0 && toLaunch <= 10000) {
+        accent = toLaunch <= 5000 ? '#ef4444' : '#f59e0b';
+        const secLeft = Math.ceil(toLaunch / 1000);
+        if (secLeft <= 5 && secLeft !== lastBeepSec) {
+          lastBeepSec = secLeft;
+          playBeep(660, 0.08);
+        }
+      } else if (toLaunch <= 0 && toLaunch > -3000) {
+        bg = '#052e16';
+        accent = '#22c55e';
+        label = 'SEND MARCH';
+        mainText = 'LAUNCH!';
+        if (lastBeepSec !== 0) {
+          lastBeepSec = 0;
+          playBeep(1100, 0.25);
+        }
+      } else if (toImpact > 0) {
+        accent = '#a855f7';
+        label = 'MARCHING';
+        mainText = formatTime(toImpact);
+        subLabel = 'STATUS';
+        subValue = 'MARCH SENT';
+      } else {
+        accent = '#64748b';
+        label = 'COMPLETE';
+        mainText = '00:00.0';
+        subLabel = 'STATUS';
+        subValue = 'WAITING';
+      }
+
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = accent;
+      ctx.fillRect(0, 0, w, 12);
+      ctx.textAlign = 'center';
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 28px system-ui, sans-serif';
+      ctx.fillText(label, w / 2, 74);
+
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 72px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillText(mainText, w / 2, 190);
+
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(40, 232, w - 80, 3);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 22px system-ui, sans-serif';
+      ctx.fillText(subLabel, w / 2, 278);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = 'bold 36px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillText(subValue, w / 2, 326);
+    }
+
+    // 1. Draw immediately so the square is never blank
+    drawFrame();
+
+    // 2. Start timer loop with safe fallback if Worker is blocked
+    try {
+      const workerCode = `setInterval(() => postMessage('tick'), 100);`;
+      const worker = new Worker(URL.createObjectURL(new Blob([workerCode], { type: 'text/javascript' })));
+      worker.onmessage = drawFrame;
+    } catch (_) {
+      setInterval(drawFrame, 100);
+    }
+
+    // 3. Pre-warm stream
+    try {
+      const stream = canvas.captureStream(15);
+      video.srcObject = stream;
+      video.play()
+        .then(() => { statusEl.textContent = 'Ready. Tap Launch to open overlay.'; })
+        .catch(() => { statusEl.textContent = 'Ready. Tap Launch to start overlay.'; });
+    } catch (err) {
+      statusEl.textContent = `Stream error: ${err.message}`;
+    }
+
+    function togglePiP() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (_) {}
+
+      if (video.paused) video.play().catch(() => {});
+
+      if (document.pictureInPictureElement) {
+        document.exitPictureInPicture()
+          .then(() => { statusEl.textContent = 'Overlay closed.'; })
+          .catch(err => { statusEl.textContent = `Exit error: ${err.message}`; });
+        return;
+      }
+
+      if (video.requestPictureInPicture) {
+        video.requestPictureInPicture()
+          .then(() => { statusEl.textContent = 'Overlay active! Switch to your game.'; })
+          .catch(err => { statusEl.textContent = `PiP error: ${err.message}`; });
+      } else if (video.webkitSupportsPresentationMode && video.webkitSetPresentationMode) {
+        const mode = video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture';
+        video.webkitSetPresentationMode(mode);
+        statusEl.textContent = 'iOS Overlay triggered! Switch to your game.';
+      } else {
+        statusEl.textContent = 'PiP not supported in this browser. Open in full Chrome or Safari.';
+      }
+    }
+  </script>
+</body>
+</html>
