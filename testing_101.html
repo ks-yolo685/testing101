@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Rally Overlay Prototype (470×200)</title>
+  <title>Rally Overlay (Square)</title>
   <style>
     :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --accent: #38bdf8; }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
@@ -12,35 +12,34 @@
       display: flex; flex-direction: column; align-items: center; gap: 14px;
     }
     .card {
-      width: 100%; max-width: 420px; background: var(--card);
+      width: 100%; max-width: 380px; background: var(--card);
       padding: 16px; border-radius: 12px; display: flex; flex-direction: column; gap: 12px;
     }
-    label { font-size: 0.85rem; color: #94a3b8; display: flex; flex-direction: column; gap: 4px; }
+    label { font-size: 0.85rem; color: #94a3b8; display: flex; flex-direction: column; gap: 6px; }
     input {
       padding: 10px; border-radius: 8px; border: 1px solid #334155;
       background: #0f172a; color: #fff; font-size: 1rem;
     }
     .row { display: flex; gap: 8px; }
     button {
-      flex: 1; padding: 12px; border: none; border-radius: 8px;
-      font-weight: 700; font-size: 0.95rem; cursor: pointer;
+      flex: 1; padding: 11px; border: none; border-radius: 8px;
+      font-weight: 700; font-size: 0.9rem; cursor: pointer;
     }
     .btn-primary { background: var(--accent); color: #0f172a; }
     .btn-sec { background: #334155; color: #f8fafc; }
     canvas {
-      width: 100%; max-width: 420px; aspect-ratio: 470 / 200;
-      border-radius: 10px; border: 1px solid #334155; background: #020617;
+      width: 220px; height: 220px; aspect-ratio: 1 / 1;
+      border-radius: 12px; border: 1px solid #334155; background: #020617;
     }
     #status { font-size: 0.8rem; color: #cbd5e1; text-align: center; min-height: 1.2em; }
-    /* Keep video tiny & barely visible so iOS Safari does not stop decoding it */
     #pipVideo {
-      position: fixed; right: 0; bottom: 0; width: 16px; height: 9px;
+      position: fixed; right: 0; bottom: 0; width: 16px; height: 16px;
       opacity: 0.01; pointer-events: none;
     }
   </style>
 </head>
 <body>
-  <canvas id="hud" width="470" height="200"></canvas>
+  <canvas id="hud" width="250" height="250"></canvas>
 
   <div class="card">
     <label>
@@ -63,7 +62,7 @@
     </label>
 
     <button id="pipBtn" class="btn-primary" onclick="togglePiP()">
-      Launch Floating Overlay (PiP)
+      Launch Square Overlay (PiP)
     </button>
     <div id="status">Ready. Pick a test target, then launch overlay.</div>
   </div>
@@ -124,7 +123,8 @@
       let accent = '#38bdf8';
       let label = 'LAUNCH IN';
       let mainText = formatTime(toLaunch);
-      let subText = `IMPACT IN ${formatTime(toImpact)}`;
+      let subLabel = 'IMPACT IN';
+      let subValue = formatTime(toImpact);
 
       if (toLaunch > 0 && toLaunch <= 10000) {
         accent = toLaunch <= 5000 ? '#ef4444' : '#f59e0b';
@@ -136,7 +136,7 @@
       } else if (toLaunch <= 0 && toLaunch > -3000) {
         bg = '#052e16';
         accent = '#22c55e';
-        label = 'SEND MARCH NOW';
+        label = 'SEND MARCH';
         mainText = 'LAUNCH!';
         if (lastBeepSec !== 0) {
           lastBeepSec = 0;
@@ -144,41 +144,52 @@
         }
       } else if (toImpact > 0) {
         accent = '#a855f7';
-        label = 'MARCHING — IMPACT IN';
+        label = 'MARCHING';
         mainText = formatTime(toImpact);
-        subText = 'MARCH SENT';
+        subLabel = 'STATUS';
+        subValue = 'MARCH SENT';
       } else {
         accent = '#64748b';
-        label = 'RALLY COMPLETE';
+        label = 'COMPLETE';
         mainText = '00:00.0';
-        subText = 'WAITING FOR NEXT TARGET';
+        subLabel = 'STATUS';
+        subValue = 'WAITING';
       }
 
+      const w = canvas.width;
+      const h = canvas.height;
       ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillRect(0, 0, w, h);
 
       // Top accent bar
       ctx.fillStyle = accent;
-      ctx.fillRect(0, 0, canvas.width, 8);
-
-      // Label
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = 'bold 22px system-ui, sans-serif';
+      ctx.fillRect(0, 0, w, 8);
       ctx.textAlign = 'center';
-      ctx.fillText(label, canvas.width / 2, 46);
+
+      // Status label
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.fillText(label, w / 2, 52);
 
       // Main countdown
       ctx.fillStyle = accent;
-      ctx.font = 'bold 84px ui-monospace, SFMono-Regular, monospace';
-      ctx.fillText(mainText, canvas.width / 2, 132);
+      ctx.font = 'bold 50px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillText(mainText, w / 2, 132);
 
-      // Footer
+      // Divider
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(28, 162, w - 56, 2);
+
+      // Secondary info
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.fillText(subLabel, w / 2, 194);
+
       ctx.fillStyle = '#cbd5e1';
-      ctx.font = '600 20px system-ui, sans-serif';
-      ctx.fillText(subText, canvas.width / 2, 176);
+      ctx.font = 'bold 24px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillText(subValue, w / 2, 226);
     }
 
-    // Inline Web Worker to prevent background tab throttling
     const workerCode = `setInterval(() => postMessage('tick'), 100);`;
     const worker = new Worker(URL.createObjectURL(new Blob([workerCode], { type: 'text/javascript' })));
     worker.onmessage = drawFrame;
@@ -203,19 +214,3 @@
         }
 
         if (video.requestPictureInPicture) {
-          await video.requestPictureInPicture();
-          statusEl.textContent = 'Overlay active! Switch to your game now.';
-        } else if (video.webkitSupportsPresentationMode && video.webkitSetPresentationMode) {
-          const mode = video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture';
-          video.webkitSetPresentationMode(mode);
-          statusEl.textContent = 'iOS Overlay triggered! Switch to your game now.';
-        } else {
-          statusEl.textContent = 'PiP API not exposed. Try Safari (iOS) or Chrome (Android).';
-        }
-      } catch (err) {
-        statusEl.textContent = `PiP error: ${err.message}`;
-      }
-    }
-  </script>
-</body>
-</html>
