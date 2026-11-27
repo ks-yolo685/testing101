@@ -39,7 +39,7 @@
   </style>
 </head>
 <body>
-  <canvas id="hud" width="250" height="250"></canvas>
+  <canvas id="hud" width="360" height="360"></canvas>
 
   <div class="card">
     <label>
@@ -64,7 +64,7 @@
     <button id="pipBtn" class="btn-primary" onclick="togglePiP()">
       Launch Square Overlay (PiP)
     </button>
-    <div id="status">Ready. Pick a test target, then launch overlay.</div>
+    <div id="status">Initializing stream...</div>
   </div>
 
   <video id="pipVideo" muted playsinline autoplay></video>
@@ -80,7 +80,6 @@
     let impactTimeMs = Date.now() + 60000;
     let lastBeepSec = null;
     let audioCtx = null;
-    let streamReady = false;
 
     function setQuickTarget(sec) {
       impactTimeMs = Date.now() + sec * 1000;
@@ -108,109 +107,4 @@
       const totalSec = Math.floor(clamped / 1000);
       const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
       const secs = String(totalSec % 60).padStart(2, '0');
-      const tenths = Math.floor((clamped % 1000) / 100);
-      return `${mins}:${secs}.${tenths}`;
-    }
-
-    function drawFrame() {
-      const now = Date.now();
-      const marchMs = (parseFloat(marchInput.value) || 0) * 1000;
-      const launchTimeMs = impactTimeMs - marchMs;
-      const toLaunch = launchTimeMs - now;
-      const toImpact = impactTimeMs - now;
-
-      let bg = '#020617';
-      let accent = '#38bdf8';
-      let label = 'LAUNCH IN';
-      let mainText = formatTime(toLaunch);
-      let subLabel = 'IMPACT IN';
-      let subValue = formatTime(toImpact);
-
-      if (toLaunch > 0 && toLaunch <= 10000) {
-        accent = toLaunch <= 5000 ? '#ef4444' : '#f59e0b';
-        const secLeft = Math.ceil(toLaunch / 1000);
-        if (secLeft <= 5 && secLeft !== lastBeepSec) {
-          lastBeepSec = secLeft;
-          playBeep(660, 0.08);
-        }
-      } else if (toLaunch <= 0 && toLaunch > -3000) {
-        bg = '#052e16';
-        accent = '#22c55e';
-        label = 'SEND MARCH';
-        mainText = 'LAUNCH!';
-        if (lastBeepSec !== 0) {
-          lastBeepSec = 0;
-          playBeep(1100, 0.25);
-        }
-      } else if (toImpact > 0) {
-        accent = '#a855f7';
-        label = 'MARCHING';
-        mainText = formatTime(toImpact);
-        subLabel = 'STATUS';
-        subValue = 'MARCH SENT';
-      } else {
-        accent = '#64748b';
-        label = 'COMPLETE';
-        mainText = '00:00.0';
-        subLabel = 'STATUS';
-        subValue = 'WAITING';
-      }
-
-      const w = canvas.width;
-      const h = canvas.height;
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, w, h);
-
-      // Top accent bar
-      ctx.fillStyle = accent;
-      ctx.fillRect(0, 0, w, 8);
-      ctx.textAlign = 'center';
-
-      // Status label
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = 'bold 20px system-ui, sans-serif';
-      ctx.fillText(label, w / 2, 52);
-
-      // Main countdown
-      ctx.fillStyle = accent;
-      ctx.font = 'bold 50px ui-monospace, SFMono-Regular, monospace';
-      ctx.fillText(mainText, w / 2, 132);
-
-      // Divider
-      ctx.fillStyle = '#1e293b';
-      ctx.fillRect(28, 162, w - 56, 2);
-
-      // Secondary info
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = 'bold 15px system-ui, sans-serif';
-      ctx.fillText(subLabel, w / 2, 194);
-
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = 'bold 24px ui-monospace, SFMono-Regular, monospace';
-      ctx.fillText(subValue, w / 2, 226);
-    }
-
-    const workerCode = `setInterval(() => postMessage('tick'), 100);`;
-    const worker = new Worker(URL.createObjectURL(new Blob([workerCode], { type: 'text/javascript' })));
-    worker.onmessage = drawFrame;
-    drawFrame();
-
-    async function togglePiP() {
-      try {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === 'suspended') await audioCtx.resume();
-
-        if (!streamReady) {
-          const stream = canvas.captureStream(15);
-          video.srcObject = stream;
-          await video.play();
-          streamReady = true;
-        }
-
-        if (document.pictureInPictureElement) {
-          await document.exitPictureInPicture();
-          statusEl.textContent = 'Overlay closed.';
-          return;
-        }
-
-        if (video.requestPictureInPicture) {
+      const tenths = Math.floor((clamped % 1000
