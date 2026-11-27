@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rally Overlay Prototype (470×200)</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --accent: #38bdf8; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+      display: flex; flex-direction: column; align-items: center; gap: 14px;
+    }
+    .card {
+      width: 100%; max-width: 420px; background: var(--card);
+      padding: 16px; border-radius: 12px; display: flex; flex-direction: column; gap: 12px;
+    }
+    label { font-size: 0.85rem; color: #94a3b8; display: flex; flex-direction: column; gap: 4px; }
+    input {
+      padding: 10px; border-radius: 8px; border: 1px solid #334155;
+      background: #0f172a; color: #fff; font-size: 1rem;
+    }
+    .row { display: flex; gap: 8px; }
+    button {
+      flex: 1; padding: 12px; border: none; border-radius: 8px;
+      font-weight: 700; font-size: 0.95rem; cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: #0f172a; }
+    .btn-sec { background: #334155; color: #f8fafc; }
+    canvas {
+      width: 100%; max-width: 420px; aspect-ratio: 470 / 200;
+      border-radius: 10px; border: 1px solid #334155; background: #020617;
+    }
+    #status { font-size: 0.8rem; color: #cbd5e1; text-align: center; min-height: 1.2em; }
+    /* Keep video tiny & barely visible so iOS Safari does not stop decoding it */
+    #pipVideo {
+      position: fixed; right: 0; bottom: 0; width: 16px; height: 9px;
+      opacity: 0.01; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="hud" width="470" height="200"></canvas>
+
+  <div class="card">
+    <label>
+      Quick Test Target (Impact In):
+      <div class="row">
+        <button class="btn-sec" onclick="setQuickTarget(45)">+45s</button>
+        <button class="btn-sec" onclick="setQuickTarget(90)">+1m 30s</button>
+        <button class="btn-sec" onclick="setQuickTarget(180)">+3m</button>
+      </div>
+    </label>
+
+    <label>
+      Your March Time (seconds)
+      <input id="marchSec" type="number" value="25" min="0" max="600" />
+    </label>
+
+    <label style="flex-direction: row; align-items: center; gap: 8px; color: #f8fafc;">
+      <input id="beepToggle" type="checkbox" checked />
+      Beep on last 5 seconds
+    </label>
+
+    <button id="pipBtn" class="btn-primary" onclick="togglePiP()">
+      Launch Floating Overlay (PiP)
+    </button>
+    <div id="status">Ready. Pick a test target, then launch overlay.</div>
+  </div>
+
+  <video id="pipVideo" muted playsinline autoplay></video>
+
+  <script>
+    const canvas = document.getElementById('hud');
+    const ctx = canvas.getContext('2d');
+    const video = document.getElementById('pipVideo');
+    const statusEl = document.getElementById('status');
+    const marchInput = document.getElementById('marchSec');
+    const beepToggle = document.getElementById('beepToggle');
+
+    let impactTimeMs = Date.now() + 60000;
+    let lastBeepSec = null;
+    let audioCtx = null;
+    let streamReady = false;
+
+    function setQuickTarget(sec) {
+      impactTimeMs = Date.now() + sec * 1000;
+      lastBeepSec = null;
+      statusEl.textContent = `Impact set for ${new Date(impactTimeMs).toLocaleTimeString()}`;
+    }
+
+    function playBeep(freq = 880, duration = 0.09) {
+      if (!beepToggle.checked) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.frequency.value = freq;
+        gain.gain.value = 0.15;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (_) {}
+    }
+
+    function formatTime(ms) {
+      const clamped = Math.max(0, ms);
+      const totalSec = Math.floor(clamped / 1000);
+      const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+      const secs = String(totalSec % 60).padStart(2, '0');
+      const tenths = Math.floor((clamped % 1000) / 100);
+      return `${mins}:${secs}.${tenths}`;
+    }
+
+    function drawFrame() {
+      const now = Date.now();
+      const marchMs = (parseFloat(marchInput.value) || 0) * 1000;
+      const launchTimeMs = impactTimeMs - marchMs;
+      const toLaunch = launchTimeMs - now;
+      const toImpact = impactTimeMs - now;
+
+      let bg = '#020617';
+      let accent = '#38bdf8';
+      let label = 'LAUNCH IN';
+      let mainText = formatTime(toLaunch);
+      let subText = `IMPACT IN ${formatTime(toImpact)}`;
+
+      if (toLaunch > 0 && toLaunch <= 10000) {
+        accent = toLaunch <= 5000 ? '#ef4444' : '#f59e0b';
+        const secLeft = Math.ceil(toLaunch / 1000);
+        if (secLeft <= 5 && secLeft !== lastBeepSec) {
+          lastBeepSec = secLeft;
+          playBeep(660, 0.08);
+        }
+      } else if (toLaunch <= 0 && toLaunch > -3000) {
+        bg = '#052e16';
+        accent = '#22c55e';
+        label = 'SEND MARCH NOW';
+        mainText = 'LAUNCH!';
+        if (lastBeepSec !== 0) {
+          lastBeepSec = 0;
+          playBeep(1100, 0.25);
+        }
+      } else if (toImpact > 0) {
+        accent = '#a855f7';
+        label = 'MARCHING — IMPACT IN';
+        mainText = formatTime(toImpact);
+        subText = 'MARCH SENT';
+      } else {
+        accent = '#64748b';
+        label = 'RALLY COMPLETE';
+        mainText = '00:00.0';
+        subText = 'WAITING FOR NEXT TARGET';
+      }
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Top accent bar
+      ctx.fillStyle = accent;
+      ctx.fillRect(0, 0, canvas.width, 8);
+
+      // Label
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 22px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, canvas.width / 2, 46);
+
+      // Main countdown
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 84px ui-monospace, SFMono-Regular, monospace';
+      ctx.fillText(mainText, canvas.width / 2, 132);
+
+      // Footer
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '600 20px system-ui, sans-serif';
+      ctx.fillText(subText, canvas.width / 2, 176);
+    }
+
+    // Inline Web Worker to prevent background tab throttling
+    const workerCode = `setInterval(() => postMessage('tick'), 100);`;
+    const worker = new Worker(URL.createObjectURL(new Blob([workerCode], { type: 'text/javascript' })));
+    worker.onmessage = drawFrame;
+    drawFrame();
+
+    async function togglePiP() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+
+        if (!streamReady) {
+          const stream = canvas.captureStream(15);
+          video.srcObject = stream;
+          await video.play();
+          streamReady = true;
+        }
+
+        if (document.pictureInPictureElement) {
+          await document.exitPictureInPicture();
+          statusEl.textContent = 'Overlay closed.';
+          return;
+        }
+
+        if (video.requestPictureInPicture) {
+          await video.requestPictureInPicture();
+          statusEl.textContent = 'Overlay active! Switch to your game now.';
+        } else if (video.webkitSupportsPresentationMode && video.webkitSetPresentationMode) {
+          const mode = video.webkitPresentationMode === 'picture-in-picture' ? 'inline' : 'picture-in-picture';
+          video.webkitSetPresentationMode(mode);
+          statusEl.textContent = 'iOS Overlay triggered! Switch to your game now.';
+        } else {
+          statusEl.textContent = 'PiP API not exposed. Try Safari (iOS) or Chrome (Android).';
+        }
+      } catch (err) {
+        statusEl.textContent = `PiP error: ${err.message}`;
+      }
+    }
+  </script>
+</body>
+</html>
